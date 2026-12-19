@@ -1,9 +1,9 @@
 // نسخه را با هر تغییر در فایل‌ها عوض کن تا نسخه‌ی قدیمی از حافظه پاک شود
-const V = 'planner-v1';
+const V = 'planner-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(V).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(V).then(c => c.addAll(FILES.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {

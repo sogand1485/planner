@@ -70,16 +70,13 @@ const iso=d=>d.getFullYear()+'-'+(d.getMonth()+1)+'-'+d.getDate();
 const day=(o=0)=>{const d=new Date();d.setHours(12,0,0,0);d.setDate(d.getDate()+o);return d};
 const jl=d=>{const j=jp(d);return fa(j.d)+' '+MN[j.m-1]};
 const T=iso(day());
-let S;try{S=JSON.parse(localStorage.getItem('plan1'))}catch(e){}
-if(!S){const b=['23:30','00:15','23:00','00:45','23:40','23:10','00:30','23:20','23:50'],w=['07:00','07:30','06:45','08:00','07:15','06:50','07:40','07:00','07:20'],q=[4,3,4,2,4,5,3,4,4];
-S={habits:['ورزش','مطالعه ۳۰ دقیقه','نوشیدن ۸ لیوان آب','مدیتیشن'].map((n,i)=>({id:i,n})),ticks:{},
-sleep:b.map((x,i)=>({k:iso(day(-i-1)),b:x,w:w[i],q:q[i]})),notes:{},
-goals:[{t:'تناسب اندام',d:'تا پایان آذر',h:0,ms:[['۳ ماه باشگاه',1],['کاهش ۴ کیلو',1],['دویدن ۵ کیلومتر',0],['رژیم غذایی منظم',0]]},{t:'یادگیری زبان آلمانی',d:'تا پایان زمستان',h:1,ms:[['سطح A1',1],['سطح A2',0],['۱۰۰۰ لغت',0]]},{t:'پس‌انداز سفر',d:'تا بهار',h:null,ms:[['تعیین بودجه',1],['نصف مبلغ',0],['رزرو بلیت',0]]}],
-books:[{t:'عادت‌های اتمی',a:'جیمز کلییر',p:140,n:320,s:0},{t:'مردی به نام اوه',a:'فردریک بکمن',p:0,n:340,s:1},{t:'سووشون',a:'سیمین دانشور',p:260,n:260,s:2}],yg:24,
-vb:[['سفر','«ارزشش را دارد که شروع کنی.»',1],['سلامت','صبح‌های آرام و ورزش',0],['کار','پروژه‌ی خودم را راه بیندازم',0],['سفر','یک ماه در شمال ژاپن',0],['سلامت','هر شب قبل از ۱۱ بخوابم',1]]};
-for(let i=0;i<14;i++)[0,1,2].forEach(h=>{if(Math.random()<.7&&(h!=3))(S.ticks[h]=S.ticks[h]||{})[iso(day(-i-1))]=1});
-S.ticks[0]=S.ticks[0]||{};[1,2,3,4,5,6].forEach(i=>S.ticks[0][iso(day(-i))]=1);delete S.ticks[0][T]}
-const save=()=>{try{localStorage.setItem('plan1',JSON.stringify(S))}catch(e){}};
+const empty=()=>({habits:[],ticks:{},sleep:[],notes:{},goals:[],books:[],yg:24,vb:[],lastBackup:null});
+let S=empty(),storeErr=false;
+const idb=()=>new Promise((res,rej)=>{const r=indexedDB.open('planner',1);r.onupgradeneeded=()=>r.result.createObjectStore('kv');r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)});
+const idbGet=async k=>{const d=await idb();return new Promise((res,rej)=>{const q=d.transaction('kv').objectStore('kv').get(k);q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)})};
+const idbSet=async(k,v)=>{const d=await idb();return new Promise((res,rej)=>{const t=d.transaction('kv','readwrite');t.objectStore('kv').put(v,k);t.oncomplete=()=>res();t.onerror=()=>rej(t.error)})};
+let saving=Promise.resolve();
+const save=()=>{const snap=JSON.stringify(S);saving=saving.then(()=>idbSet('state',snap)).catch(()=>{if(!storeErr){storeErr=true;go()}})};
 const bar=p=>`<div class="bar"><i style="width:${p}%"></i></div>`;
 const min=t=>{const[h,m]=t.split(':').map(Number);return h*60+m};
 const dur=e=>(min(e.w)-min(e.b)+1440)%1440;
@@ -91,7 +88,7 @@ const habitRow=h=>`<div class="row" style="padding:8px 0"><div><div>${h.n}</div>
 const tick=id=>{const t=S.ticks[id]=S.ticks[id]||{};t[T]?delete t[T]:t[T]=1;save();go()};
 const V={};let cur='today',vcat='همه',cy,cs=null;
 V.today=()=>{const l=S.sleep[0],bk=S.books.find(b=>b.s==0);return`<h2>امروز</h2><div class="sub">${jl(day())}</div>
-<div class="grid"><div class="card"><h3>عادت‌های امروز</h3>${S.habits.map(habitRow).join('')}</div>
+<div class="grid"><div class="card"><h3>عادت‌های امروز</h3>${S.habits.map(habitRow).join('')||'<div class="mut">هنوز عادتی نیست. از بخش عادت‌ها اضافه کن.</div>'}</div>
 <div><div class="card"><h3>هدف‌های در جریان</h3>${S.goals.filter(g=>!gdone(g)).map(g=>`<div style="margin-bottom:10px"><div class="row"><span>${g.t}</span><span class="mut">${fa(prog(g))}٪</span></div>${bar(prog(g))}</div>`).join('')}</div>
 <div class="card"><h3>کتاب فعلی</h3>${bk?`<div class="row"><span>${bk.t}</span><span class="mut">${fa(bk.p)} از ${fa(bk.n)}</span></div>${bar(Math.round(bk.p/bk.n*100))}`:''}</div>
 <div class="card"><h3>خواب دیشب</h3>${l?`<div class="stat">${hm(dur(l))}</div><div class="mut">از ${clk(min(l.b))} تا ${clk(min(l.w))}</div>`:'<div class="mut">هنوز ثبت نشده</div>'}</div></div></div>`};
@@ -126,8 +123,8 @@ return`<h2>تقویم</h2><div class="sub">روز را انتخاب کن و بن
 ${cs?`<div class="card"><h3>${jl(new Date(...cs.split('-').map((x,i)=>i==1?x-1:+x),12))}</h3><textarea id="nt" placeholder="این روز برای چیست؟">${S.notes[cs]||''}</textarea><div class="row" style="margin-top:10px;justify-content:flex-start"><button class="btn" onclick="S.notes[cs]=$('#nt').value.trim()||undefined;save();go()">ذخیره</button></div></div>`:''}
 <div class="card"><h3>یادداشت‌ها</h3>${Object.keys(S.notes).filter(k=>S.notes[k]).sort().map(k=>`<div class="row" style="padding:4px 0;justify-content:flex-start"><span class="mut" style="min-width:70px">${jl(new Date(...k.split('-').map((x,i)=>i==1?x-1:+x),12))}</span><span>${S.notes[k]}</span></div>`).join('')||'<div class="mut">هنوز یادداشتی نیست</div>'}</div>`};
 const mv=n=>{cy=first(new Date(n>0?cy.getTime()+33*864e5:cy.getTime()-864e5));go()};
-const NAV=[['today','☀','امروز'],['vision','✦','ویژن بورد'],['goals','◎','اهداف'],['habits','✓','عادت‌ها'],['books','▤','کتاب‌ها'],['sleep','☾','خواب'],['cal','▦','تقویم']];
-function go(p){if(p)cur=p;$('#m').innerHTML=V[cur]();$('#n').innerHTML='<h1>برنامه‌ریز من</h1>'+NAV.map(x=>`<button class="${x[0]==cur?'on':''}" onclick="go('${x[0]}')"><span>${x[1]}</span>${x[2]}</button>`).join('')+'<span class="sp"></span><button class="th" onclick="theme()"><span>◐</span>حالت تاریک</button>'}
+const NAV=[['today','☀','امروز'],['vision','✦','ویژن بورد'],['goals','◎','اهداف'],['habits','✓','عادت‌ها'],['books','▤','کتاب‌ها'],['sleep','☾','خواب'],['cal','▦','تقویم'],['backup','⚙','پشتیبان']];
+function go(p){if(p)cur=p;$('#m').innerHTML=(storeErr?'<div class="card" style="border-color:#c0392b">ذخیره‌سازی در این مرورگر کار نمی‌کند و اطلاعات با بستن صفحه پاک می‌شود. از بخش پشتیبان فایل بگیر.</div>':'')+V[cur]();$('#n').innerHTML='<h1>برنامه‌ریز من</h1>'+NAV.map(x=>`<button class="${x[0]==cur?'on':''}" onclick="go('${x[0]}')"><span>${x[1]}</span>${x[2]}</button>`).join('')+'<span class="sp"></span><button class="th" onclick="theme()"><span>◐</span>حالت تاریک</button>'}
 function theme(){const r=document.documentElement,d=r.dataset.theme=='dark'||(!r.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches);r.dataset.theme=d?'light':'dark'}
 const E=s=>String(s).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;');
 let ev=null,eg=null,eh=null,ask=null;
@@ -148,7 +145,7 @@ return`<h2>اهداف</h2><div class="sub">هدف بزرگ، قدم‌های ک�
 const newG=()=>{S.goals.unshift({t:'هدف جدید',d:'',h:null,ms:[['مرحله‌ی اول',0]]});eg=0;save();go()};
 const saveG=i=>{const g=S.goals[i],old=Object.fromEntries(g.ms.map(m=>[m[0],m[1]]));g.t=$('#gt').value.trim()||g.t;g.d=$('#gd').value.trim();g.h=$('#gh').value===''?null:+$('#gh').value;g.ms=$('#gm').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>[x,old[x]||0]);if(!g.ms.length)g.ms=[['مرحله‌ی اول',0]];eg=null;save();go()};
 const delG=i=>{S.goals.splice(i,1);save();go()};
-V.books=()=>{const f=S.books.filter(b=>b.s==2).length,st=['می‌خوانم','بعداً می‌خوانم','تمام شد'];return`<h2>کتاب‌ها</h2><div class="sub">هدف امسال: ${fa(S.yg)} کتاب</div><div class="card"><div class="row"><span>پیشرفت هدف سالانه</span><span class="mut">${fa(f)} از ${fa(S.yg)}</span></div>${bar(Math.round(f/S.yg*100))}</div>${S.books.map((b,i)=>[b,i]).sort((x,y)=>(x[0].s==2)-(y[0].s==2)).map(([b,i],n,a)=>`${b.s==2&&(n==0||a[n-1][0].s!=2)?'<h3 class="mut" style="margin:22px 0 10px">خوانده شده‌ها</h3>':''}<div class="card" style="${b.s==2?'opacity:.55':''}"><div class="row" style="align-items:flex-start;justify-content:flex-start;gap:14px"><label class="cv" title="آپلود عکس جلد">${b.img?`<img src="${b.img}" class="cv" alt="">`:'+ عکس جلد'}<input type="file" accept="image/*" hidden onchange="cover(${i},this.files[0])"></label><div style="flex:1"><div class="row"><div><div>${b.t}</div><div class="mut">${b.a}</div></div><select onchange="S.books[${i}].s=+this.value;save();go()">${st.map((x,j)=>`<option value="${j}" ${b.s==j?'selected':''}>${x}</option>`).join('')}</select></div>${bar(Math.round(b.p/b.n*100))}<div class="row" style="margin-top:6px"><span class="mut">صفحه‌ی ${fa(b.p)} از ${fa(b.n)}</span>${b.img?`<button class="chip" onclick="S.books[${i}].img=null;save();go()">حذف عکس</button>`:''}</div></div></div></div>`).join('')}`};
+V.books=()=>{const f=S.books.filter(b=>b.s==2).length,st=['می‌خوانم','بعداً می‌خوانم','تمام شد'];return`<h2>کتاب‌ها</h2><div class="sub">هدف امسال: ${fa(S.yg)} کتاب</div><div class="card"><div class="row"><span>پیشرفت هدف سالانه</span><span class="mut">${fa(f)} از <input type="number" min="1" value="${S.yg}" style="width:64px;padding:2px 6px" onchange="S.yg=Math.max(1,+this.value||24);save();go()"></span></div>${bar(Math.round(f/S.yg*100))}</div><div class="card"><div class="row" style="flex-wrap:wrap;justify-content:flex-start"><input id="bt" placeholder="نام کتاب" style="flex:1;min-width:140px"><input id="ba" placeholder="نویسنده" style="flex:1;min-width:120px"><input id="bn" type="number" min="1" placeholder="تعداد صفحه" style="width:110px"><button class="btn" onclick="addB()">افزودن کتاب</button></div></div>${S.books.map((b,i)=>[b,i]).sort((x,y)=>(x[0].s==2)-(y[0].s==2)).map(([b,i],n,a)=>`${b.s==2&&(n==0||a[n-1][0].s!=2)?'<h3 class="mut" style="margin:22px 0 10px">خوانده شده‌ها</h3>':''}<div class="card" style="${b.s==2?'opacity:.55':''}"><div class="row" style="align-items:flex-start;justify-content:flex-start;gap:14px"><label class="cv" title="آپلود عکس جلد">${b.img?`<img src="${b.img}" class="cv" alt="">`:'+ عکس جلد'}<input type="file" accept="image/*" hidden onchange="cover(${i},this.files[0])"></label><div style="flex:1"><div class="row"><div><div>${b.t}</div><div class="mut">${b.a}</div></div><select onchange="S.books[${i}].s=+this.value;save();go()">${st.map((x,j)=>`<option value="${j}" ${b.s==j?'selected':''}>${x}</option>`).join('')}</select></div>${bar(Math.round(b.p/b.n*100))}<div class="row" style="margin-top:6px"><span class="mut">صفحه‌ی <input type="number" min="0" max="${b.n}" value="${b.p}" style="width:70px;padding:2px 6px" onchange="setP(${i},this.value)"> از ${fa(b.n)}</span><span style="display:flex;gap:6px">${b.img?`<button class="chip" onclick="S.books[${i}].img=null;save();go()">حذف عکس</button>`:''}${dbtn('b'+i,'delB('+i+')')}</span></div></div></div></div>`).join('')}`};
 const cover=(i,f)=>{if(!f)return;const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const c=document.createElement('canvas'),k=Math.min(1,300/im.width);c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);S.books[i].img=c.toDataURL('image/jpeg',.8);save();go()};im.src=r.result};r.readAsDataURL(f)};
 const goToday=()=>{cy=first(day());cs=T;go()};
 const delN=k=>{delete S.notes[k];save();go()};
@@ -156,10 +153,24 @@ V.cal=()=>{cy=cy||first(day());const j=jp(cy),off=(cy.getDay()+1)%7;let len=0;wh
 const cells=[...Array(off).fill('<span></span>')];for(let i=0;i<len;i++){const d=new Date(cy.getTime()+i*864e5),k=iso(d);cells.push(`<button class="${k==T?'t':''} ${k==cs?'s':''} ${S.notes[k]?'n':''}" onclick="cs='${k}';go()">${fa(i+1)}</button>`)}
 const ks=Object.keys(S.notes).filter(k=>S.notes[k]).sort((a,b)=>kd(a)-kd(b));
 return`<h2>تقویم</h2><div class="sub">روز را انتخاب کن و بنویس برای چیست</div><div class="card"><div class="row" style="margin-bottom:12px"><button class="btn g" onclick="mv(1)">›</button><b>${MN[j.m-1]} ${fa(j.y)}</b><button class="btn g" onclick="mv(-1)">‹</button></div><div style="margin-bottom:10px"><button class="chip" onclick="goToday()">برو به امروز</button></div><div class="cal">${['ش','ی','د','س','چ','پ','ج'].map(x=>`<span class="h">${x}</span>`).join('')}${cells.join('')}</div></div>${cs?`<div class="card"><h3>${jl(kd(cs))}</h3><textarea id="nt" placeholder="این روز برای چیست؟">${E(S.notes[cs]||'')}</textarea><div class="acts"><button class="btn" onclick="S.notes[cs]=$('#nt').value.trim()||undefined;save();go()">ذخیره</button>${S.notes[cs]?dbtn('n'+cs,"delN('"+cs+"')"):''}</div></div>`:''}<div class="card"><h3>یادداشت‌ها</h3>${ks.map(k=>`<div class="row" style="padding:4px 0"><div style="display:flex;gap:10px"><span class="mut" style="min-width:70px">${jl(kd(k))}</span><span>${S.notes[k]}</span></div>${dbtn('l'+k,"delN('"+k+"')")}</div>`).join('')||'<div class="mut">هنوز یادداشتی نیست</div>'}</div>`};
-go();
+const addB=()=>{const t=$('#bt').value.trim(),n=+$('#bn').value;if(!t)return;S.books.unshift({t,a:$('#ba').value.trim(),p:0,n:n>0?Math.round(n):1,s:0});save();go()};
+const setP=(i,v)=>{const b=S.books[i];b.p=Math.max(0,Math.min(b.n,Math.round(+v)||0));if(b.p>=b.n)b.s=2;save();go()};
+const delB=i=>{S.books.splice(i,1);save();go()};
+let pend=null,impMsg='';
+const exportData=()=>{S.lastBackup=Date.now();save();const b=new Blob([JSON.stringify(S)],{type:'application/json'}),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='planner-backup-'+iso(day())+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),3000);go()};
+const shareData=async()=>{S.lastBackup=Date.now();save();const f=new File([JSON.stringify(S)],'planner-backup-'+iso(day())+'.json',{type:'application/json'});if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f],title:'پشتیبان برنامه‌ریز'})}catch(e){}go()}else exportData()};
+const pick=f=>{if(!f)return;f.text().then(t=>{try{const d=JSON.parse(t);if(!Array.isArray(d.habits)||!Array.isArray(d.sleep))throw 0;pend=d;impMsg=''}catch(e){pend=null;impMsg='این فایل، پشتیبان معتبری نیست.'}go()})};
+const applyImp=()=>{S=Object.assign(empty(),pend);pend=null;save();go()};
+const wipeAll=()=>{S=empty();save();go()};
+V.backup=()=>`<h2>پشتیبان</h2><div class="sub">انتقال اطلاعات بین گوشی و لپ‌تاپ</div>
+<div class="card"><h3>گرفتن فایل پشتیبان</h3><div class="mut">همه‌ی اطلاعاتت در یک فایل ذخیره می‌شود. آن را با تلگرام، بله یا ایتا برای خودت بفرست.</div><div class="mut" style="margin-top:6px">${S.lastBackup?'آخرین پشتیبان: '+jl(new Date(S.lastBackup)):'هنوز پشتیبان نگرفته‌ای'}</div><div class="acts"><button class="btn" onclick="exportData()">دریافت فایل</button>${navigator.canShare?'<button class="btn g" onclick="shareData()">ارسال...</button>':''}</div></div>
+<div class="card"><h3>بارگذاری فایل پشتیبان</h3><div class="mut">اطلاعات فعلی این دستگاه با محتوای فایل جایگزین می‌شود.</div><div class="acts"><label class="btn g" style="cursor:pointer">انتخاب فایل<input type="file" accept=".json,application/json" hidden onchange="pick(this.files[0])"></label></div>${impMsg?`<div class="mut" style="margin-top:10px;color:#c0392b">${impMsg}</div>`:''}${pend?`<div style="margin-top:12px">فایل شامل ${fa((pend.habits||[]).length)} عادت، ${fa((pend.goals||[]).length)} هدف، ${fa((pend.books||[]).length)} کتاب و ${fa((pend.sleep||[]).length)} شب خواب است.<div class="acts"><button class="btn" onclick="applyImp()">جایگزین کن</button><button class="btn g" onclick="pend=null;go()">انصراف</button></div></div>`:''}</div>
+<div class="card"><h3>پاک کردن همه‌ی اطلاعات</h3><div class="mut">همه‌چیز از این دستگاه پاک می‌شود. قبلش پشتیبان بگیر.</div><div class="acts">${dbtn('wipe','wipeAll()')}</div></div>`;
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{});
+(async()=>{try{const raw=await idbGet('state');if(raw)S=Object.assign(empty(),JSON.parse(raw))}catch(e){storeErr=true}go()})();
 </script>
 <script>
-if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had&&!window.__r){window.__r=1;location.reload()}})}
 </script>
 </body>
 </html>
