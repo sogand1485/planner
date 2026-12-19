@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>برنامه‌ریز من</title>
+<meta name="theme-color" content="#6b7f6a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#faf9f7;--card:#fff;--ink:#222;--mute:#8a8782;--line:#e8e5e0;--acc:#6b7f6a;--acc2:#e9eee8;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#171716;--card:#201f1e;--ink:#ecebe8;--mute:#8f8c86;--line:#302e2c;--acc:#9bb39a;--acc2:#2a322a;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:'Vazirmatn',Tahoma,sans-serif;font-weight:300;line-height:1.7;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+main{max-width:680px;margin:0 auto;padding:24px 18px 80px}
+h1{font-size:20px;font-weight:600;margin:0 0 4px}
+.sub{color:var(--mute);font-size:13px;margin-bottom:20px}
+nav{display:flex;gap:6px;overflow-x:auto;padding-bottom:10px;border-bottom:1px solid var(--line);margin-bottom:22px}
+nav button{background:none;border:0;color:var(--mute);font:inherit;font-size:14px;padding:6px 12px;border-radius:20px;cursor:pointer;white-space:nowrap}
+nav button.on{background:var(--acc2);color:var(--acc);font-weight:600}
+.row{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+input,button.b{font:inherit;font-size:14px}
+input[type=text],input[type=number],input[type=date]{flex:1;min-width:0;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:9px 12px}
+input:focus{outline:1px solid var(--acc)}
+button.b{background:var(--acc);color:var(--bg);border:0;border-radius:10px;padding:9px 16px;cursor:pointer}
+button.g{background:none;border:1px solid var(--line);color:var(--mute);border-radius:10px;padding:9px 14px;cursor:pointer;font:inherit;font-size:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:10px}
+.top{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.x{background:none;border:0;color:var(--mute);cursor:pointer;font:inherit;font-size:18px;line-height:1;padding:2px 6px}
+.bar{height:6px;background:var(--line);border-radius:6px;overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:var(--acc)}
+.small{font-size:12px;color:var(--mute)}
+.done{text-decoration:line-through;color:var(--mute)}
+.empty{text-align:center;color:var(--mute);padding:40px 0;font-size:14px}
+.empty p{margin:0 0 16px}
+.vg{columns:2;column-gap:10px}
+.vc{break-inside:avoid;margin-bottom:10px;border-radius:14px;overflow:hidden;position:relative;border:1px solid var(--line)}
+.vc img{width:100%;display:block}
+.vc .t{padding:22px 14px;font-size:15px;text-align:center;background:var(--acc2);color:var(--ink)}
+.vc .x{position:absolute;top:4px;left:4px;background:var(--card);border-radius:50%;opacity:.85}
+.days{display:flex;gap:6px}
+.d{width:30px;text-align:center;font-size:11px;color:var(--mute)}
+.d b{display:block;width:26px;height:26px;margin:2px auto 0;border:1px solid var(--line);border-radius:50%;cursor:pointer;font-weight:300}
+.d b.on{background:var(--acc);border-color:var(--acc)}
+.d.today{color:var(--ink)}
+.hb{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.chart{display:flex;gap:8px;align-items:flex-end;height:120px;margin:10px 0 4px}
+.chart div{flex:1;text-align:center;font-size:11px;color:var(--mute);display:flex;flex-direction:column;justify-content:flex-end;height:100%}
+.chart i{display:block;background:var(--acc);border-radius:6px 6px 0 0;min-height:2px;margin-bottom:4px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 16px;border-radius:20px;font-size:13px;display:none}
+</style>
+</head>
+<body>
+<main>
+<h1>برنامه‌ریز من</h1>
+<div class="sub"><span id="date"></span> · <span id="sync"></span> <button class="x" id="out" data-a="out" style="font-size:12px;display:none">خروج</button></div>
+<nav id="nav"></nav>
+<div id="view"></div>
+</main>
+<div class="toast" id="toast"></div>
+<script type="module">
+import {auth,db,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged,doc,setDoc,deleteDoc,onSnapshot,collection} from './fb.js';
+const TABS=[['vision','رؤیا'],['goals','اهداف'],['habits','عادت‌ها'],['books','کتاب‌ها'],['sleep','خواب']];
+const EMPTY=()=>({goals:[],habits:[],books:[],sleep:{}});
+let S=EMPTY(),V=[],tab='vision',USER=undefined,ready=false,lastJSON='',unsubs=[];
+const fa=n=>Number(n).toLocaleString('fa-IR');
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const pad=n=>String(n).padStart(2,'0');
+const iso=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+const today=()=>iso(new Date());
+function last7(){const a=[];for(let i=6;i>=0;i--){const d=new Date();d.setDate(d.getDate()-i);a.push(d)}return a}
+function toast(m){const t=document.getElementById('toast');t.textContent=m;t.style.display='block';setTimeout(()=>t.style.display='none',2500)}
+function setStatus(t){document.getElementById('sync').textContent=t}
+document.getElementById('date').textContent=new Date().toLocaleDateString('fa-IR',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+
+function save(){
+if(!USER||!ready)return;
+lastJSON=JSON.stringify(S);
+setDoc(doc(db,'users',USER.uid,'data','planner'),{json:lastJSON,t:Date.now()}).catch(()=>toast('خطا در ذخیره'));
+}
+function onMain(snap){
+const pend=snap.metadata.hasPendingWrites;
+setStatus(pend?'در انتظار همگام‌سازی…':snap.metadata.fromCache?(navigator.onLine?'در حال اتصال…':'آفلاین'):'همگام شد ✓');
+if(pend)return;
+if(!snap.exists()){if(!snap.metadata.fromCache){ready=true;save()}return}
+ready=true;
+const d=snap.data();if(!d.json||d.json===lastJSON)return;
+lastJSON=d.json;
+try{S=Object.assign(EMPTY(),JSON.parse(d.json))}catch(e){return}
+softRender();
+}
+function softRender(){const a=document.activeElement;if(a&&a.tagName=='INPUT'&&a.value)return;render()}
+
+onAuthStateChanged(auth,u=>{
+unsubs.forEach(f=>f());unsubs=[];ready=false;lastJSON='';
+USER=u||null;S=EMPTY();V=[];
+document.getElementById('out').style.display=u?'':'none';
+if(u){
+setStatus('در حال اتصال…');
+unsubs.push(onSnapshot(doc(db,'users',u.uid,'data','planner'),{includeMetadataChanges:true},onMain,()=>setStatus('خطا در اتصال؛ قوانین Firestore را بررسی کن')));
+unsubs.push(onSnapshot(collection(db,'users',u.uid,'vision'),snap=>{V=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.t||0)-(a.t||0));if(tab=='vision')softRender()}));
+}else setStatus('');
+render();
+});
+
+function nav(){document.getElementById('nav').innerHTML=TABS.map(t=>`<button class="${t[0]==tab?'on':''}" data-tab="${t[0]}">${t[1]}</button>`).join('')}
+
+const VW={
+vision(){return `<div class="row"><input type="text" id="vt" placeholder="یک جمله یا رؤیا بنویس…"><button class="b" data-a="vadd">افزودن</button><button class="g" data-a="vimg">تصویر</button><input type="file" id="vf" accept="image/*" hidden></div>`+
+(V.length?`<div class="vg">${V.map(v=>`<div class="vc">${v.img?`<img src="${esc(v.img)}" alt="">`:`<div class="t">${esc(v.text||'')}</div>`}<button class="x" data-a="vdel" data-id="${esc(v.id)}">×</button></div>`).join('')}</div>`:`<div class="empty">تخته رؤیایت خالی است؛ اولین تصویر یا جمله را اضافه کن</div>`)},
+goals(){return `<div class="row"><input type="text" id="gt" placeholder="هدف جدید…"><button class="b" data-a="gadd">افزودن</button></div>`+
+(S.goals.length?S.goals.map(g=>`<div class="card"><div class="top"><span class="${g.p>=100?'done':''}">${esc(g.text)}</span><button class="x" data-a="gdel" data-id="${g.id}">×</button></div><div class="bar"><i style="width:${g.p}%"></i></div><div class="top" style="margin-top:8px"><span class="small">${fa(g.p)}٪</span><span><button class="g" data-a="gstep" data-id="${g.id}" data-v="-10">−۱۰</button> <button class="g" data-a="gstep" data-id="${g.id}" data-v="10">+۱۰</button></span></div></div>`).join(''):`<div class="empty">هنوز هدفی ننوشته‌ای</div>`)},
+habits(){const d7=last7(),td=today();return `<div class="row"><input type="text" id="ht" placeholder="عادت جدید…"><button class="b" data-a="hadd">افزودن</button></div>`+
+(S.habits.length?S.habits.map(h=>{let s=0,d=new Date();if(!h.days[iso(d)])d.setDate(d.getDate()-1);while(h.days[iso(d)]){s++;d.setDate(d.getDate()-1)}
+return `<div class="card"><div class="hb"><div><div>${esc(h.name)}</div><div class="small">پیاپی: ${fa(s)} روز</div></div><div class="days">${d7.map(x=>{const k=iso(x);return `<div class="d ${k==td?'today':''}">${x.toLocaleDateString('fa-IR',{weekday:'narrow'})}<b class="${h.days[k]?'on':''}" data-a="htog" data-id="${h.id}" data-k="${k}"></b></div>`}).join('')}</div><button class="x" data-a="hdel" data-id="${h.id}">×</button></div></div>`}).join(''):`<div class="empty">اولین عادتت را اضافه کن</div>`)},
+books(){return `<div class="row"><input type="text" id="bt" placeholder="نام کتاب…"><input type="number" id="bp" placeholder="تعداد صفحه" style="max-width:110px"><button class="b" data-a="badd">افزودن</button></div>`+
+(S.books.length?S.books.map(b=>{const p=Math.min(100,Math.round(b.cur/b.total*100));return `<div class="card"><div class="top"><span class="${p>=100?'done':''}">${esc(b.title)}</span><button class="x" data-a="bdel" data-id="${b.id}">×</button></div><div class="bar"><i style="width:${p}%"></i></div><div class="top" style="margin-top:8px"><span class="small">${fa(b.cur)} از ${fa(b.total)} صفحه · ${fa(p)}٪</span><span><input type="number" id="c${b.id}" placeholder="صفحهٔ فعلی" style="width:100px;flex:none;padding:6px 10px"> <button class="g" data-a="bset" data-id="${b.id}">ثبت</button></span></div></div>`}).join(''):`<div class="empty">هنوز کتابی اضافه نکرده‌ای</div>`)},
+sleep(){const d7=last7(),vals=d7.map(d=>S.sleep[iso(d)]).filter(v=>v!=null),avg=vals.length?(vals.reduce((a,b)=>a+b,0)/vals.length):0;
+return `<div class="row"><input type="date" id="sd" value="${today()}"><input type="number" id="sh" step="0.5" min="0" max="24" placeholder="ساعت خواب"><button class="b" data-a="sadd">ثبت</button></div>
+<div class="card"><div class="small">هفتهٔ اخیر${vals.length?` · میانگین ${fa(avg.toFixed(1))} ساعت`:''}</div><div class="chart">${d7.map(d=>{const v=S.sleep[iso(d)];return `<div>${v!=null?`<span>${fa(v)}</span><i style="height:${Math.min(100,v/12*100)}%"></i>`:`<i style="height:2px;opacity:.3"></i>`}${d.toLocaleDateString('fa-IR',{weekday:'narrow'})}</div>`}).join('')}</div></div><div class="small">هدف پیشنهادی: ۷ تا ۹ ساعت</div>`}
+};
+function render(){
+nav();const v=document.getElementById('view');
+if(USER===undefined){v.innerHTML='<div class="empty">در حال بارگذاری…</div>';return}
+if(USER===null){v.innerHTML='<div class="empty"><p>برای ذخیره و همگام‌سازی، وارد شو</p><button class="b" data-a="login">ورود با Google</button></div>';return}
+v.innerHTML=VW[tab]();
+}
+const find=(arr,id)=>S[arr].find(x=>x.id==id);
+const val=id=>document.getElementById(id).value.trim();
+function addImg(file){const r=new FileReader();r.onload=()=>{const im=new Image();im.onload=()=>{const m=480,k=Math.min(1,m/Math.max(im.width,im.height)),c=document.createElement('canvas');c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);const id=uid();setDoc(doc(db,'users',USER.uid,'vision',id),{img:c.toDataURL('image/jpeg',.7),t:Date.now()}).catch(()=>toast('خطا در ذخیره تصویر'))};im.src=r.result};r.readAsDataURL(file)}
+document.addEventListener('change',e=>{if(e.target.id=='vf'&&e.target.files[0])addImg(e.target.files[0])});
+document.addEventListener('click',e=>{
+const t=e.target.closest('[data-tab],[data-a]');if(!t)return;
+if(t.dataset.tab){tab=t.dataset.tab;render();return}
+const a=t.dataset.a,id=t.dataset.id;
+if(a=='login'){signInWithPopup(auth,new GoogleAuthProvider()).catch(()=>toast('ورود ناموفق بود'));return}
+if(a=='out'){signOut(auth);return}
+if(a=='vimg'){document.getElementById('vf').click();return}
+if(a=='vadd'){const v=val('vt');if(!v)return;document.getElementById('vt').value='';setDoc(doc(db,'users',USER.uid,'vision',uid()),{text:v,t:Date.now()}).catch(()=>toast('خطا در ذخیره'));return}
+if(a=='vdel'){deleteDoc(doc(db,'users',USER.uid,'vision',id));return}
+if(a=='gadd'){const v=val('gt');if(!v)return;S.goals.push({id:uid(),text:v,p:0})}
+if(a=='gdel')S.goals=S.goals.filter(x=>x.id!=id);
+if(a=='gstep'){const g=find('goals',id);g.p=Math.max(0,Math.min(100,g.p+Number(t.dataset.v)))}
+if(a=='hadd'){const v=val('ht');if(!v)return;S.habits.push({id:uid(),name:v,days:{}})}
+if(a=='hdel')S.habits=S.habits.filter(x=>x.id!=id);
+if(a=='htog'){const h=find('habits',id),k=t.dataset.k;if(h.days[k])delete h.days[k];else h.days[k]=1}
+if(a=='badd'){const v=val('bt'),p=Number(val('bp'));if(!v||!p)return;S.books.push({id:uid(),title:v,total:p,cur:0})}
+if(a=='bdel')S.books=S.books.filter(x=>x.id!=id);
+if(a=='bset'){const b=find('books',id),n=Number(val('c'+id));if(isNaN(n)||n<0)return;b.cur=Math.min(b.total,n)}
+if(a=='sadd'){const d=val('sd'),h=parseFloat(val('sh'));if(!d||isNaN(h))return;S.sleep[d]=h}
+save();render()});
+render();
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
